@@ -112,7 +112,8 @@ def main() -> int:
         for err in errors:
             print(f"  - {err}")
 
-    return 0 if total_written > 0 or not errors else 1
+    # 始终返回 0，让后续分析任务能继续执行
+    return 0
 
 
 if __name__ == "__main__":
