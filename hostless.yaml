@@ -1,7 +1,7 @@
 build:
   system: auto
-  command: "pip install -r requirements.txt"
-
+  command: "pip install -r requirements.txt && pip install -e ."
+  
 cron_jobs:
   # 单一任务：每周一~五 08:30 采集+分析一体化跑完
   - name: "daily-all-in-one"
