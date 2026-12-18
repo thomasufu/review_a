@@ -1,0 +1,64 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Environment files (敏感配置不提交)
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific
+reports/
+data/
+*.log
+*.sqlite
+*.db
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Cloudflare Workers
+.wrangler/
+cf-worker/
+web-worker/
+wrangler.*.toml
+
+# Desktop app build
+desktop_app_spec.py
+build_exe/
+dist_exe/
+
+# Supabase SQL (可选保留，但通常不需要提交)
+supabase_*.sql
+
+# 使用说明等文档（可选保留）
+使用说明.md
+股票复盘判断程序架构设计.md
+reviewStock.txt
+启动桌面版.bat

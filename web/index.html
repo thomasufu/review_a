@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>股票复盘清单</title>
+<style>
+:root{
+  --bg:#f5f6f8; --fg:#222; --card:#fff; --border:#e2e8f0; --muted:#718096; --footer:#a0aec0;
+  --input-bg:#fff; --input-border:#cbd5e0; --primary:#2b6cb0; --primary-fg:#fff;
+  --ghost-bg:#fff; --ghost-fg:#2b6cb0;
+  --badge-bg:#edf2f7; --badge-fg:#4a5568;
+  --badge-up-bg:#fff0f0; --badge-up-fg:#c53030;
+  --badge-down-bg:#f0fff4; --badge-down-fg:#276749;
+  --badge-warn-bg:#fffbea; --badge-warn-fg:#975a16;
+  --badge-neutral-bg:#edf2f7;
+  --err:#c53030; --iframe-bg:#fff; --shadow:0 1px 4px rgba(0,0,0,.04);
+}
+body[data-theme="dark"]{
+  --bg:#12161c; --fg:#e2e8f0; --card:#1b222c; --border:#2d3748; --muted:#a0aec0; --footer:#718096;
+  --input-bg:#1b222c; --input-border:#4a5568; --primary:#4c9be8; --primary-fg:#0b1220;
+  --ghost-bg:#1b222c; --ghost-fg:#7db8f5;
+  --badge-bg:#2d3748; --badge-fg:#cbd5e0;
+  --badge-up-bg:#3a2020; --badge-up-fg:#ff9a9a;
+  --badge-down-bg:#173327; --badge-down-fg:#8ef0b4;
+  --badge-warn-bg:#3a3218; --badge-warn-fg:#f6d365;
+  --badge-neutral-bg:#2d3748;
+  --err:#ff8a8a; --iframe-bg:#0f141a; --shadow:0 1px 4px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+     background:var(--bg);color:var(--fg);margin:0;padding:0;line-height:1.6}
+.wrap{max-width:1080px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+h1{font-size:22px;margin:0}
+.header-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,select,input{font-family:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--input-border);
+     border-radius:6px;background:var(--input-bg);color:var(--fg)}
+button{cursor:pointer;background:var(--primary);color:var(--primary-fg);border-color:var(--primary)}
+button.ghost{background:var(--ghost-bg);color:var(--ghost-fg)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.filters input{flex:1;min-width:180px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:10px;
+      box-shadow:var(--shadow);cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.card:hover{border-color:var(--primary);box-shadow:0 2px 10px rgba(0,0,0,.10)}
+.card:focus{outline:2px solid var(--primary);outline-offset:2px}
+.card-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.date{font-size:17px;font-weight:600}
+.badge{padding:2px 9px;border-radius:12px;font-size:12px;background:var(--badge-bg);color:var(--badge-fg)}
+.badge-up{background:var(--badge-up-bg);color:var(--badge-up-fg)}
+.badge-down{background:var(--badge-down-bg);color:var(--badge-down-fg)}
+.badge-warn{background:var(--badge-warn-bg);color:var(--badge-warn-fg)}
+.badge-neutral{background:var(--badge-neutral-bg)}
+.brief{color:var(--muted);font-size:13px;margin:6px 0 0}
+.empty,.err{text-align:center;padding:40px;color:var(--muted)}
+.err{color:var(--err)}
+.pagination{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0;color:var(--muted);font-size:13px}
+.pagination button{padding:5px 10px;font-size:13px}
+.pagination button.active{background:var(--primary);color:var(--primary-fg)}
+#detail{display:none}
+iframe{width:100%;height:75vh;border:1px solid var(--border);border-radius:8px;background:var(--iframe-bg)}
+.update-panel{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:16px;box-shadow:var(--shadow)}
+.update-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.update-head strong{font-size:15px}
+.note{color:var(--muted);font-size:12px}
+.update-form{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.update-form label{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}
+.date-btn{padding:7px 10px;min-width:34px;font-size:16px;line-height:1}
+.date-range{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.update-status{margin-top:10px;font-size:13px;color:var(--muted)}
+.update-log{margin-top:8px;max-height:180px;overflow:auto;background:var(--bg);border:1px solid var(--border);
+            border-radius:6px;padding:8px;font-size:12px;white-space:pre-wrap;word-break:break-all;display:none}
+.footer{text-align:center;color:var(--footer);font-size:12px;margin:24px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>股票复盘清单</h1>
+    <div class="header-actions">
+      <button id="themeBtn" class="ghost" type="button" title="切换深色/浅色主题">🌙 深色</button>
+      <button id="refreshBtn" type="button">刷新</button>
+    </div>
+  </header>
+
+  <section id="updatePanel" class="update-panel" style="display:none">
+    <div class="update-head">
+      <strong>手动更新数据</strong>
+      <span class="note">需先在本机运行 <code>python local_web_server.py</code>，更新完成后列表自动刷新</span>
+    </div>
+    <div class="update-form">
+      <span id="singleDateBox" class="date-range">
+        <button id="dateMinus" class="date-btn" type="button" title="前一天">−</button>
+        <input id="updateDate" type="date" title="默认今天；盘中自动即时记录，其他时间自动每日记录">
+        <button id="datePlus" class="date-btn" type="button" title="后一天">＋</button>
+      </span>
+      <label><input id="rangeMode" type="checkbox"> 批量补全</label>
+      <span id="rangeBox" class="date-range" style="display:none">
+        <input id="rangeStart" type="date" title="区间起始日">
+        <span>~</span>
+        <input id="rangeEnd" type="date" title="区间结束日">
+      </span>
+      <label><input id="updateNoAi" type="checkbox"> 跳过 AI</label>
+      <label><input id="updateDryRun" type="checkbox"> 仅本地预览（不写库）</label>
+      <button id="updateBtn" type="button">立即更新</button>
+    </div>
+    <div id="updateStatus" class="update-status"></div>
+    <pre id="updateLog" class="update-log"></pre>
+  </section>
+
+  <div class="filters">
+    <select id="typeFilter">
+      <option value="">全部类型</option>
+      <option value="daily">每日记录</option>
+      <option value="realtime">即时记录</option>
+    </select>
+    <select id="cycleFilter">
+      <option value="">全部周期</option>
+      <option value="启动">启动</option>
+      <option value="发酵">发酵</option>
+      <option value="高潮">高潮</option>
+      <option value="分歧">分歧</option>
+      <option value="退潮">退潮</option>
+      <option value="冰点">冰点</option>
+    </select>
+    <input id="search" placeholder="搜索日期 / 主线 / 情绪">
+  </div>
+
+  <div id="list"><div class="empty">加载中…</div></div>
+  <div id="pagination" class="pagination"></div>
+
+  <div id="detail">
+    <button class="ghost" id="backBtn" style="margin-bottom:10px">← 返回列表</button>
+    <iframe id="reportFrame" title="复盘报告"></iframe>
+  </div>
+
+  <div class="footer">仅供复盘参考，不构成投资建议</div>
+</div>
+
+<script src="config.js"></script>
+</body>
+</html>
