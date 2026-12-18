@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any, Callable
+import logging
 
 try:
     import akshare as ak
@@ -26,6 +27,9 @@ from src.models.contracts import (
 )
 
 from .base import BaseCollector
+
+
+log = logging.getLogger(__name__)
 
 
 def _records(raw: Any) -> list[dict[str, Any]]:
@@ -144,7 +148,7 @@ class AKShareCollector(BaseCollector):
             if data.get("data") and data["data"].get("diff"):
                 return data["data"]["diff"]
         except Exception as exc:
-            self.log.warning(f"Eastmoney LHB direct fetch failed: {exc}")
+            log.warning(f"Eastmoney LHB direct fetch failed: {exc}")
         return []
 
     def _parse_eastmoney_lhb(self, rows: list[dict[str, Any]]) -> list[LhbRecord]:
@@ -177,15 +181,15 @@ class AKShareCollector(BaseCollector):
         try:
             return _records(ak.stock_lhb_detail_em(start_date=date_str, end_date=date_str))
         except Exception as exc:
-            self.log.warning(f"akshare LHB failed: {exc}, trying Eastmoney direct...")
+            log.warning(f"akshare LHB failed: {exc}, trying Eastmoney direct...")
         # 2) Eastmoney 直连
         try:
             em_rows = self._fetch_eastmoney_lhb(trading_date)
             if em_rows:
-                self.log.info(f"Eastmoney LHB fallback succeeded, got {len(em_rows)} records")
+                log.info(f"Eastmoney LHB fallback succeeded, got {len(em_rows)} records")
                 return em_rows
         except Exception as exc:
-            self.log.warning(f"Eastmoney LHB fallback failed: {exc}")
+            log.warning(f"Eastmoney LHB fallback failed: {exc}")
         return []
 
     # ---- 字段映射 ---------------------------------------------------------
