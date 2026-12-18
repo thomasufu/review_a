@@ -1,0 +1,2 @@
+[build]
+# 禁用 nixpacks，强制用 Dockerfile
