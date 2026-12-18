@@ -1,0 +1,16 @@
+build:
+  system: auto
+  command: "pip install -r requirements.txt"
+
+cron_jobs:
+  # 单一任务：每周一~五 08:30 采集+分析一体化跑完
+  - name: "daily-all-in-one"
+    command: "python collect_hostless.py --date $(date -u +'%Y-%m-%d') && python main.py --date $(date -u +'%Y-%m-%d')"
+    schedule: "30 8 * * 1-5"
+    timezone_utc_offset: 8
+    min_cpu: 0.1
+    max_cpu: 0.5
+    min_memory: 256
+    max_memory: 512
+
+# 环境变量将在 Hostless 控制台配置，不写在文件里

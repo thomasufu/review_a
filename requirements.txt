@@ -1,0 +1,16 @@
+# 数据采集与处理
+akshare>=1.14.0
+pandas>=2.1.0
+requests>=2.31.0
+
+# 配置管理
+python-dotenv>=1.0.0
+pydantic>=2.5.0
+
+# 调度
+apscheduler>=3.10.0
+
+# 可选：QMT（当前环境受限不启用）
+# xtquant
+
+# 注：tushare 已安装但本期仅作备源，暂不强制依赖
