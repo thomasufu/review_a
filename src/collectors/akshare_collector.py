@@ -13,6 +13,9 @@ try:
 except ImportError:  # pragma: no cover - 依赖缺失时由调用方处理
     ak = None
 
+import requests
+import pandas as pd
+
 from src.models.contracts import (
     LhbRecord,
     LimitDownRecord,
@@ -88,7 +91,7 @@ class AKShareCollector(BaseCollector):
         fetch("strong_stocks", lambda: ak.stock_zt_pool_strong_em(date=date_str), self._parse_pool)
         fetch(
             "lhb",
-            lambda: ak.stock_lhb_detail_em(start_date=date_str, end_date=date_str),
+            lambda: self._fetch_lhb_with_fallback(date_str),
             self._parse_lhb,
         )
         fetch(
@@ -111,8 +114,81 @@ class AKShareCollector(BaseCollector):
         )
         return datasets, sources, hashes, errors
 
-    # ---- 字段映射 ---------------------------------------------------------
+    # ---- Eastmoney 直连兜底（akshare 失败时） ------------------------------
 
+    def _fetch_eastmoney_lhb(self, trading_date: date) -> list[dict[str, Any]]:
+        """直接调用东方财富龙虎榜接口，作为 akshare 失败时的兜底。"""
+        date_str = trading_date.strftime("%Y-%m-%d")
+        url = "https://push2.eastmoney.com/api/qt/clist/get"
+        params = {
+            "pn": 1,
+            "pz": 100,
+            "po": 1,
+            "np": 1,
+            "ut": "bd1d9ddb04089700cf9c27f6f7426281",
+            "fltt": 2,
+            "invt": 2,
+            "fid": "f62",
+            "fs": "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23",
+            "fields": "f12,f14,f2,f3,f62,f184,f66,f69,f72,f75,f78,f81,f84,f87,f204,f205,f124",
+            "filter": "(lhb_date='%s')" % date_str,
+        }
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Referer": "https://data.eastmoney.com/",
+        }
+        try:
+            resp = requests.get(url, params=params, headers=headers, timeout=15)
+            resp.raise_for_status()
+            data = resp.json()
+            if data.get("data") and data["data"].get("diff"):
+                return data["data"]["diff"]
+        except Exception as exc:
+            self.log.warning(f"Eastmoney LHB direct fetch failed: {exc}")
+        return []
+
+    def _parse_eastmoney_lhb(self, rows: list[dict[str, Any]]) -> list[LhbRecord]:
+        """解析东方财富原始字段为 LhbRecord。"""
+        out = []
+        for row in rows:
+            p = lambda *keys, default=None: next((row.get(k) for k in keys if row.get(k) is not None), default)
+            # 东财字段映射：f12=代码, f14=名称, f2=最新价, f3=涨跌幅, f62=龙虎榜净买额
+            # f184=上榜日, f66=买入额, f69=卖出额, f72=成交额, f75=流通市值, f78=总市值
+            # f81=买入占比, f84=卖出占比, f87=净买占比, f204=上榜原因, f205=解读, f124=买入席位
+            out.append(
+                LhbRecord(
+                    code=str(p("f12", default="")),
+                    name=str(p("f14", default="")),
+                    list_date=str(p("f184", default="")),
+                    interpretation=str(p("f205", default="")),
+                    close=self.to_float(p("f2", default=0)),
+                    change_pct=self.to_float(p("f3", default=0)),
+                    net_buy_amount=self.to_float(p("f62", default=0)),
+                    reason=str(p("f204", default="")),
+                )
+            )
+
+        return out
+
+    def _fetch_lhb_with_fallback(self, date_str: str) -> list[dict[str, Any]]:
+        """先尝试 akshare，失败则回退到东财直连。"""
+        trading_date = date.fromisoformat(date_str)
+        # 1) akshare
+        try:
+            return _records(ak.stock_lhb_detail_em(start_date=date_str, end_date=date_str))
+        except Exception as exc:
+            self.log.warning(f"akshare LHB failed: {exc}, trying Eastmoney direct...")
+        # 2) Eastmoney 直连
+        try:
+            em_rows = self._fetch_eastmoney_lhb(trading_date)
+            if em_rows:
+                self.log.info(f"Eastmoney LHB fallback succeeded, got {len(em_rows)} records")
+                return em_rows
+        except Exception as exc:
+            self.log.warning(f"Eastmoney LHB fallback failed: {exc}")
+        return []
+
+    # ---- 字段映射 ---------------------------------------------------------
     def _parse_limit_up(self, rows: list[dict[str, Any]]) -> list[LimitUpRecord]:
         out = []
         for row in rows:
