@@ -3,6 +3,17 @@ build:
   command: "pip install -r requirements.txt"
 
 cron_jobs:
+  # 采集任务：每周一~五 08:20 运行（比分析早 10 分钟）
+  - name: "daily-data-collect"
+    command: "python collect_hostless.py --date $(date -u +'%Y-%m-%d')"
+    schedule: "20 8 * * 1-5"
+    timezone_utc_offset: 8
+    min_cpu: 0.1
+    max_cpu: 0.5
+    min_memory: 256
+    max_memory: 512
+
+  # 分析任务：每周一~五 08:30 运行（原有任务）
   - name: "daily-stock-update"
     command: "python main.py --date $(date -u +'%Y-%m-%d')"
     schedule: "30 8 * * 1-5"
