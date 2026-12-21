@@ -1,4 +1,4 @@
-"""???? A50 ???????????????????????????"""
+"""富时中国 A50 期指采集器：新浪为主源，东方财富为备源，双源交叉校验。"""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -10,24 +10,24 @@ from .base import SINA_REFERER, BaseCollector
 
 
 class A50Collector(BaseCollector):
-    """A50 ??????"""
+    """A50 期指采集器。"""
 
     name = "a50"
 
     def collect(self) -> tuple[A50Quote | None, list[str]]:
-        """?? (A50 ??, ??????)?"""
+        """返回 (A50 行情, 校验告警列表)。"""
         warnings: list[str] = []
         quotes: list[A50Quote] = []
 
         try:
             quotes.append(self._from_sina())
         except Exception as exc:  # noqa: BLE001
-            warnings.append(f"??A50??: {exc}")
+            warnings.append(f"新浪A50失败: {exc}")
 
         try:
             quotes.append(self._from_eastmoney())
         except Exception as exc:  # noqa: BLE001
-            warnings.append(f"??A50??: {exc}")
+            warnings.append(f"东财A50失败: {exc}")
 
         if not quotes:
             return None, warnings
@@ -37,7 +37,7 @@ class A50Collector(BaseCollector):
             a, b = quotes[0], quotes[1]
             if a.price and b.price and abs(a.price - b.price) / b.price > 0.02:
                 warnings.append(
-                    f"A50??????2%: {a.source}={a.price}, {b.source}={b.price}"
+                    f"A50双源差异超过2%: {a.source}={a.price}, {b.source}={b.price}"
                 )
         self.save_snapshot(
             datetime.now(timezone.utc).strftime("%Y-%m-%d"),
@@ -47,7 +47,7 @@ class A50Collector(BaseCollector):
         return primary, warnings
 
     def _from_sina(self) -> A50Quote:
-        """?????? hf_CHA50CFD?"""
+        """新浪外盘期货 hf_CHA50CFD。"""
         response = self.http_get(
             "https://hq.sinajs.cn/list=hf_CHA50CFD",
             headers={"Referer": SINA_REFERER},
@@ -56,11 +56,11 @@ class A50Collector(BaseCollector):
         response.encoding = "gbk"
         text = response.text.strip()
         if '="' not in text:
-            raise RuntimeError(f"????????: {text[:80]}")
+            raise RuntimeError(f"新浪返回格式异常: {text[:80]}")
         body = text.split('="', 1)[1].rstrip('";').strip()
         parts = body.split(",")
         if len(parts) < 14:
-            raise RuntimeError(f"??????: {body[:80]}")
+            raise RuntimeError(f"新浪字段不足: {body[:80]}")
 
         price = self.to_float(parts[0])
         prev_close = self.to_float(parts[7])
@@ -71,7 +71,7 @@ class A50Collector(BaseCollector):
         return A50Quote(
             source="sina",
             symbol="CHA50CFD",
-            name=parts[13] or "????A50??",
+            name=parts[13] or "富时中国A50期货",
             price=price,
             prev_close=prev_close,
             change_pct=change_pct,
@@ -80,13 +80,13 @@ class A50Collector(BaseCollector):
         )
 
     def _from_eastmoney(self) -> A50Quote:
-        """??????????? CN00Y???? akshare ??????"""
+        """东财全球期货（当月连续 CN00Y）。兼容 akshare 新旧接口名。"""
         import akshare as ak
 
         def _fetch():
             fn = getattr(ak, "futures_global_realtime_em", None) or getattr(ak, "futures_global_spot_em", None)
             if fn is None:
-                raise RuntimeError("akshare ?? futures_global_realtime_em/futures_global_spot_em")
+                raise RuntimeError("akshare 缺少 futures_global_realtime_em/futures_global_spot_em")
             return fn()
 
         df = self.retry(_fetch)
@@ -94,28 +94,28 @@ class A50Collector(BaseCollector):
 
         target: dict[str, Any] | None = None
         for row in rows:
-            code = self.to_str(row.get("??"))
-            name = self.to_str(row.get("??"))
+            code = self.to_str(row.get("代码"))
+            name = self.to_str(row.get("名称"))
             if code == "CN00Y" or "A50" in name:
                 target = row
                 break
         if target is None:
-            raise RuntimeError("?????????? CN00Y / A50")
+            raise RuntimeError("东财全球期货中未找到 CN00Y / A50")
 
         p = self.pick
-        price = self.to_float(p(target, "???", "??"))
-        prev_close = self.to_float(p(target, "??", "??"))
-        change_pct = self.to_float(p(target, "???"))
+        price = self.to_float(p(target, "最新价", "现价"))
+        prev_close = self.to_float(p(target, "昨结", "昨收"))
+        change_pct = self.to_float(p(target, "涨跌幅"))
         if change_pct is None and price and prev_close:
             change_pct = round((price - prev_close) / prev_close * 100, 4)
 
         return A50Quote(
             source="eastmoney",
             symbol="CN00Y",
-            name=self.to_str(p(target, "??"), "????A50??????"),
+            name=self.to_str(p(target, "名称"), "富时中国A50期指当月连续"),
             price=price,
             prev_close=prev_close,
             change_pct=change_pct,
-            update_time=self.to_str(p(target, "????")),
+            update_time=self.to_str(p(target, "更新时间")),
             fetched_at=datetime.now(timezone.utc),
         )

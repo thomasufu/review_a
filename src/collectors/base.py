@@ -37,7 +37,7 @@ class BaseCollector:
 
     @staticmethod
     def _resolve_writable_dir(*candidates: Path) -> Path:
-        """??????????????????? /tmp?"""
+        """选择可写目录；容器只读文件系统时回退到 /tmp。"""
         for path in candidates:
             try:
                 path.mkdir(parents=True, exist_ok=True)
@@ -99,7 +99,7 @@ class BaseCollector:
     # ---- 快照与缓存 -------------------------------------------------------
 
     def save_snapshot(self, trading_date: str, dataset: str, payload: Any) -> str:
-        """?????????? sha256 ???????????????????"""
+        """把原始响应落盘，返回 sha256 便于追溯。若文件系统不可写则跳过落盘。"""
         text_payload = json.dumps(payload, ensure_ascii=False, default=str)
         digest = hashlib.sha256(text_payload.encode("utf-8")).hexdigest()
         try:
@@ -112,7 +112,7 @@ class BaseCollector:
         return digest
 
     def cached(self, key: str, ttl_seconds: int, fn: Callable[[], Any]) -> Any:
-        """????????????????????????????????????"""
+        """文件级缓存：同一交易日重复运行不重复拉取慢接口。不可写时自动退化为直取。"""
         try:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             path = self.cache_dir / f"{key}.json"
