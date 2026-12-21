@@ -83,6 +83,7 @@ class SupabaseStorage(BaseStorage):
         """写入一次复盘结果，返回非致命告警（单项失败不影响其他表）。"""
         warnings: list[str] = []
         summary = result.model_dump(mode="json", exclude={"report_html", "ai_summary"})
+        summary["warnings"] = list(getattr(result, "warnings", []) or [])
 
         tasks: list[tuple[str, Any]] = [
             (
