@@ -98,15 +98,19 @@ class Pipeline:
         return result, warnings
 
     @staticmethod
-    def _archive(result: AnalysisResult, markdown: str, html: str) -> Path:
-        """本地归档完整报告（Markdown + HTML）。"""
-        if result.record_type == "realtime":
-            out_dir = settings.base_dir / "reports" / "realtime"
-            stem = "current"
-        else:
-            out_dir = settings.base_dir / "reports" / (result.record_date or result.trading_date)
-            stem = result.slot
-        out_dir.mkdir(parents=True, exist_ok=True)
-        (out_dir / f"{stem}.md").write_text(markdown, encoding="utf-8")
-        (out_dir / f"{stem}.html").write_text(html, encoding="utf-8")
-        return out_dir
+    def _archive(result: AnalysisResult, markdown: str, html: str) -> Path | None:
+        """?????????Markdown + HTML???????????????????"""
+        try:
+            if result.record_type == "realtime":
+                out_dir = settings.base_dir / "reports" / "realtime"
+                stem = "current"
+            else:
+                out_dir = settings.base_dir / "reports" / (result.record_date or result.trading_date)
+                stem = result.slot
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / f"{stem}.md").write_text(markdown, encoding="utf-8")
+            (out_dir / f"{stem}.html").write_text(html, encoding="utf-8")
+            return out_dir
+        except Exception as exc:
+            print(f"[pipeline] ?????????????????: {exc}")
+            return None

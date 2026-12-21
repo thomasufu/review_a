@@ -54,17 +54,23 @@ class DataCollector:
 
         # ---- 外围市场 ----
         if self.yahoo:
-            quotes, hashes, errors = self.yahoo.collect()
-            data.external = quotes
-            data.sources["external"] = self.yahoo.name
-            data.raw_hashes.update(hashes)
-            data.errors.extend(errors)
+            try:
+                quotes, hashes, errors = self.yahoo.collect()
+                data.external = quotes
+                data.sources["external"] = self.yahoo.name
+                data.raw_hashes.update(hashes)
+                data.errors.extend(errors)
+            except Exception as exc:  # noqa: BLE001
+                data.errors.append(f"yahoo: {exc}")
 
         # ---- A50 期指 ----
         if self.a50:
-            quote, warnings = self.a50.collect()
-            data.a50 = quote
-            data.sources["a50"] = self.a50.name
-            data.errors.extend(warnings)
+            try:
+                quote, warnings = self.a50.collect()
+                data.a50 = quote
+                data.sources["a50"] = self.a50.name
+                data.errors.extend(warnings)
+            except Exception as exc:  # noqa: BLE001
+                data.errors.append(f"a50: {exc}")
 
         return data

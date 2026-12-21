@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Hostless 自动采集脚本：每天 08:20 定时跑，采集当日数据写入 Supabase。
+Hostless 自动采集脚本：定时采集当日 A 股数据并写入 Supabase。
 仅用于 Hostless 定时任务，不包含交互逻辑。
 """
 from __future__ import annotations
@@ -9,11 +9,9 @@ import argparse
 import sys
 from datetime import date
 
-from src.collectors.akshare_collector import AKShareCollector
-from src.collectors.yahoo_collector import YahooCollector
-from src.collectors.sina_a50_collector import SinaA50Collector
-from src.storage.supabase_storage import SupabaseStorage
 from config.settings import get_settings
+from src.collectors.akshare_collector import AKShareCollector
+from src.storage.supabase_storage import SupabaseStorage
 
 
 def main() -> int:
@@ -39,23 +37,19 @@ def main() -> int:
     settings.require_supabase()
 
     storage = SupabaseStorage()
-    errors = []
+    errors: list[str] = []
 
-    # 初始化采集器
+    # 初始化采集器（Hostless 定时任务只采集 A 股主数据）
     collectors = []
     if settings.data_source.use_akshare:
         try:
             collectors.append(("akshare", AKShareCollector()))
         except Exception as e:
             errors.append(f"akshare 初始化失败: {e}")
-    if settings.data_source.use_yahoo:
-        collectors.append(("yahoo", YahooCollector()))
-    if settings.data_source.use_sina_a50:
-        collectors.append(("sina_a50", SinaA50Collector()))
 
     if not collectors:
-        print("未启用任何数据源，请检查环境变量 USE_AKSHARE/USE_YAHOO/USE_SINA_A50")
-        return 1
+        print("未启用 akshare 数据源，跳过 collect_hostless 采集步骤（main.py 仍会按配置执行分析）。")
+        return 0
 
     # 采集各数据集
     datasets = [
@@ -70,41 +64,45 @@ def main() -> int:
     ]
 
     if args.only:
-        datasets = [(args.only, args.only)]
+        # 兼容旧参数：pools 映射到 prev_limit_up
+        key = "prev_limit_up" if args.only == "pools" else args.only
+        datasets = [(key, key)]
 
     total_written = 0
-    for key, label in datasets:
-        print(f"\n--- 采集 {label} ({key}) ---")
-        all_records = []
-        sources = {}
-        hashes = {}
+    for name, collector in collectors:
+        print(f"\n--- 使用数据源: {name} ---")
+        try:
+            data, src, hsh, errs = collector.collect(target_date)
+            errors.extend(errs)
+        except Exception as e:
+            errors.append(f"{name}.collect: {e}")
+            continue
 
-        for name, collector in collectors:
-            if not hasattr(collector, f"_collect_{key}") and not hasattr(collector, "collect"):
+        for key, label in datasets:
+            all_records = data.get(key, []) if isinstance(data, dict) else []
+            if not all_records:
+                print(f"  - {label} ({key}): 无数据")
                 continue
             try:
-                if hasattr(collector, "collect"):
-                    data, src, hsh, errs = collector.collect(target_date)
-                    errors.extend(errs)
-                    if key in data:
-                        all_records.extend(data[key])
-                        sources[key] = src.get(key, name)
-                        hashes[key] = hsh.get(key, "")
-                else:
-                    # 兼容旧接口
-                    pass
-            except Exception as e:
-                errors.append(f"{name}.{key}: {e}")
-
-        if all_records:
-            try:
-                written = storage.upsert(key, all_records, sources.get(key, "mixed"), hashes.get(key, ""))
-                total_written += written
-                print(f"  写入 {written} 条 {label} 记录")
+                rows = [r.model_dump(mode="json") if hasattr(r, "model_dump") else r for r in all_records]
+                storage._upsert(
+                    "snapshots",
+                    [{
+                        "trading_date": target_date.isoformat(),
+                        "source": src.get(key, name) if isinstance(src, dict) else name,
+                        "dataset": key,
+                        "payload": {
+                            "rows": len(rows),
+                            "sha256": (hsh.get(key, "") if isinstance(hsh, dict) else ""),
+                            "records": rows,
+                        },
+                    }],
+                    on_conflict="trading_date,source,dataset",
+                )
+                total_written += len(rows)
+                print(f"  - {label} ({key}): 写入 {len(rows)} 条")
             except Exception as e:
                 errors.append(f"写入 {key} 失败: {e}")
-        else:
-            print(f"  无数据")
 
     print(f"\n=== 采集完成: {target_date}, 共写入 {total_written} 条 ===")
     if errors:

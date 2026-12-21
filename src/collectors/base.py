@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -27,9 +28,28 @@ class BaseCollector:
 
     def __init__(self) -> None:
         self._last_call: float = 0.0
-        self.min_interval: float = 0.25  # 约 4 次/秒，低于东财实测 5 次/秒上限
-        self.snapshot_dir: Path = settings.base_dir / "data" / "snapshots"
-        self.cache_dir: Path = settings.base_dir / "data" / "cache"
+        self.min_interval: float = 0.25  # ~4 req/s
+        configured = os.getenv("REVIEWSTOCK_DATA_DIR", "").strip()
+        base = Path(configured) if configured else (settings.base_dir / "data")
+        data_dir = self._resolve_writable_dir(base, Path("/tmp/reviewstock/data"))
+        self.snapshot_dir: Path = data_dir / "snapshots"
+        self.cache_dir: Path = data_dir / "cache"
+
+    @staticmethod
+    def _resolve_writable_dir(*candidates: Path) -> Path:
+        """??????????????????? /tmp?"""
+        for path in candidates:
+            try:
+                path.mkdir(parents=True, exist_ok=True)
+                probe = path / ".write_probe"
+                probe.write_text("ok", encoding="utf-8")
+                probe.unlink(missing_ok=True)
+                return path
+            except Exception:
+                continue
+        fallback = Path("/tmp/reviewstock/data")
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
 
     # ---- 限速与重试 -------------------------------------------------------
 
@@ -79,28 +99,36 @@ class BaseCollector:
     # ---- 快照与缓存 -------------------------------------------------------
 
     def save_snapshot(self, trading_date: str, dataset: str, payload: Any) -> str:
-        """把原始响应落盘，返回 sha256 便于追溯。"""
-        target_dir = self.snapshot_dir / trading_date
-        target_dir.mkdir(parents=True, exist_ok=True)
-        text = json.dumps(payload, ensure_ascii=False, default=str)
-        path = target_dir / f"{self.name}_{dataset}.json"
-        path.write_text(text, encoding="utf-8")
-        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+        """?????????? sha256 ???????????????????"""
+        text_payload = json.dumps(payload, ensure_ascii=False, default=str)
+        digest = hashlib.sha256(text_payload.encode("utf-8")).hexdigest()
+        try:
+            target_dir = self.snapshot_dir / trading_date
+            target_dir.mkdir(parents=True, exist_ok=True)
+            path = target_dir / f"{self.name}_{dataset}.json"
+            path.write_text(text_payload, encoding="utf-8")
+        except Exception:
+            pass
+        return digest
 
     def cached(self, key: str, ttl_seconds: int, fn: Callable[[], Any]) -> Any:
-        """文件级缓存：同一交易日重复运行不重复拉取慢接口。"""
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
-        path = self.cache_dir / f"{key}.json"
+        """????????????????????????????????????"""
+        try:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            path = self.cache_dir / f"{key}.json"
+        except Exception:
+            return fn()
         if path.exists() and time.time() - path.stat().st_mtime < ttl_seconds:
             try:
                 return json.loads(path.read_text(encoding="utf-8"))
             except Exception:
                 pass
         data = fn()
-        path.write_text(json.dumps(data, ensure_ascii=False, default=str), encoding="utf-8")
+        try:
+            path.write_text(json.dumps(data, ensure_ascii=False, default=str), encoding="utf-8")
+        except Exception:
+            pass
         return data
-
-    # ---- 字段映射工具 -----------------------------------------------------
 
     @staticmethod
     def pick(row: dict[str, Any], *names: str, default: Any = None) -> Any:

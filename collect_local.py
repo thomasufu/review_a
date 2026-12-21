@@ -19,7 +19,7 @@ from datetime import date, timedelta
 
 from src.collectors.akshare_collector import AKShareCollector
 from src.collectors.yahoo_collector import YahooCollector
-from src.collectors.sina_a50_collector import SinaA50Collector
+from src.collectors.a50_collector import A50Collector
 from src.storage.supabase_storage import SupabaseStorage
 from config.settings import get_settings
 from src.calendar import is_trading_day
@@ -257,7 +257,7 @@ def main() -> int:
     if settings.data_source.use_yahoo:
         collectors.append(("yahoo", YahooCollector()))
     if settings.data_source.use_sina_a50:
-        collectors.append(("sina_a50", SinaA50Collector()))
+        collectors.append(("sina_a50", A50Collector()))
 
     if not collectors:
         print("未启用任何数据源")
