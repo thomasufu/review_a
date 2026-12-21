@@ -83,9 +83,9 @@ class Settings(BaseModel):
                 proxy_url=os.getenv("CF_AI_PROXY_URL", ""),
             ),
             data_source=DataSourceConfig(
-                use_akshare=_bool("USE_AKSHARE", True),
-                use_yahoo=_bool("USE_YAHOO", True),
-                use_sina_a50=_bool("USE_SINA_A50", True),
+                use_akshare=_bool("USE_AKSHARE", False),
+                use_yahoo=_bool("USE_YAHOO", False),
+                use_sina_a50=_bool("USE_SINA_A50", False),
                 use_qmt=_bool("USE_QMT", False),
             ),
             schedule=ScheduleConfig(
