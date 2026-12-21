@@ -6,13 +6,30 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from datetime import date, datetime, time as dt_time, timedelta
 from typing import Set
 
 from config.settings import settings
 
-_CACHE_FILE = settings.base_dir / "data" / "trade_dates.json"
+
+def _resolve_cache_file() -> Path:
+    configured = (os.getenv("REVIEWSTOCK_DATA_DIR", "") or "").strip()
+    base = Path(configured) if configured else (settings.base_dir / "data")
+    for candidate in (base, Path("/tmp/reviewstock/data")):
+        try:
+            candidate.mkdir(parents=True, exist_ok=True)
+            probe = candidate / ".write_probe"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink(missing_ok=True)
+            return candidate / "trade_dates.json"
+        except Exception:
+            continue
+    return Path("/tmp/reviewstock/data/trade_dates.json")
+
+
+_CACHE_FILE = _resolve_cache_file()
 _cache_dates: Set[str] | None = None
 
 
@@ -38,11 +55,14 @@ def _load_calendar() -> Set[str]:
 
             df = ak.tool_trade_date_hist_sina()
             dates = {str(d) for d in df["trade_date"].tolist()}
-            _CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
-            _CACHE_FILE.write_text(
-                json.dumps({"cached_at": time.time(), "dates": sorted(dates)}),
-                encoding="utf-8",
-            )
+            try:
+                _CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+                _CACHE_FILE.write_text(
+                    json.dumps({"cached_at": time.time(), "dates": sorted(dates)}),
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
         except Exception:
             dates = set()
 
