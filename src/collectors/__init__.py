@@ -35,22 +35,25 @@ class DataCollector:
 
         # ---- A 股主源 ----
         if self.akshare:
-            datasets, sources, hashes, errors = self.akshare.collect(trading_date)
-            data.limit_up = datasets.get("limit_up", [])
-            data.limit_down = datasets.get("limit_down", [])
-            data.prev_limit_up = datasets.get("prev_limit_up", [])
-            data.strong_stocks = datasets.get("strong_stocks", [])
-            data.lhb = datasets.get("lhb", [])
-            data.industry_sectors = datasets.get("industry_sectors", [])
-            data.concept_sectors = datasets.get("concept_sectors", [])
-            data.snapshots = datasets.get("snapshots", [])
-            data.sources.update(sources)
-            data.raw_hashes.update(hashes)
-            data.errors.extend(errors)
-            for item in data.prev_limit_up:
-                item.source = "prev_limit_up"
-            for item in data.strong_stocks:
-                item.source = "strong_stocks"
+            try:
+                datasets, sources, hashes, errors = self.akshare.collect(trading_date)
+                data.limit_up = datasets.get("limit_up", [])
+                data.limit_down = datasets.get("limit_down", [])
+                data.prev_limit_up = datasets.get("prev_limit_up", [])
+                data.strong_stocks = datasets.get("strong_stocks", [])
+                data.lhb = datasets.get("lhb", [])
+                data.industry_sectors = datasets.get("industry_sectors", [])
+                data.concept_sectors = datasets.get("concept_sectors", [])
+                data.snapshots = datasets.get("snapshots", [])
+                data.sources.update(sources)
+                data.raw_hashes.update(hashes)
+                data.errors.extend(errors)
+                for item in data.prev_limit_up:
+                    item.source = "prev_limit_up"
+                for item in data.strong_stocks:
+                    item.source = "strong_stocks"
+            except Exception as exc:  # noqa: BLE001
+                data.errors.append(f"akshare: {exc}")
 
         # ---- 外围市场 ----
         if self.yahoo:
