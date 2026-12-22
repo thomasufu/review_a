@@ -13,12 +13,13 @@ health_check:
 
 cron_jobs:
   # 每周一~周五 08:30（UTC+8）执行：采集 -> 分析入库
+  # Free 套餐资源：Web 0.1 vCPU/128 MB + Cron 0.05 vCPU/128 MB <= 0.3 vCPU/512 MB
   - name: "daily-all-in-one"
     command: "python run_daily.py"
     schedule: "30 8 * * 1-5"
     timezone_utc_offset: 8
-    cpus: 0.1
-    memory: 256
+    cpus: 0.05
+    memory: 128
     status: active
 
 # 环境变量在 Hostless 控制台配置，不要写入仓库
