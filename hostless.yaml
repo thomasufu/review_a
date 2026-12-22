@@ -2,19 +2,23 @@ build:
   system: auto
   command: "pip install -r requirements.txt && pip install -e ."
 
-# Hostless ?? Web ?????????????????? 200?
-# ????? cron_jobs ???
-run: "python server.py"
+# Hostless 官方字段是 start_command（不是 run）
+start_command: "python server.py"
+
+# 健康检查直接用 HTTP GET /，server.py 始终返回 200
+health_check:
+  type: http
+  http_path: "/"
+  interval_in_seconds: 30
 
 cron_jobs:
-  # ???~?? 08:30????????+??
+  # 每周一~周五 08:30（UTC+8）执行：采集 -> 分析入库
   - name: "daily-all-in-one"
-    command: "python collect_hostless.py --date $(date -u +'%Y-%m-%d') && python main.py --date $(date -u +'%Y-%m-%d')"
+    command: "python run_daily.py"
     schedule: "30 8 * * 1-5"
     timezone_utc_offset: 8
-    min_cpu: 0.1
-    max_cpu: 0.5
-    min_memory: 256
-    max_memory: 512
+    cpus: 0.1
+    memory: 256
+    status: active
 
-# ????? Hostless ????????????
+# 环境变量在 Hostless 控制台配置，不要写入仓库
